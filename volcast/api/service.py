@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -207,12 +209,76 @@ def quotes_payload(tickers: list[str], period: str = "1mo") -> dict:
     return _clean({"as_of": prices.index[-1].isoformat(), "rows": rows})
 
 
+def fasttrade_report(path: Path) -> dict:
+    if not path.is_file():
+        return {"available": False, "horizons": [], "note": "No fasttrade report has been exported yet."}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"available": False, "horizons": [], "note": "The fasttrade report could not be read."}
+    return {"available": True, **payload}
+def kalshi_payload(db_path: str | None = None) -> dict:
+    """Read the latest saved observations without creating a tracker database."""
+    import sqlite3
+    from contextlib import closing
+
+    from ..kalshi_tracker import DEFAULT_DB
+
+    path = Path(db_path) if db_path is not None else DEFAULT_DB
+    empty = {"leaders": [], "markets": [], "copies": [], "activity": []}
+    if not path.is_file():
+        return empty
+
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        queries = {
+            "leaders": ("leaderboard_observations", """
+                SELECT trader, profit, period, category, rank, volume, observed_at FROM (
+                    SELECT *, ROW_NUMBER() OVER (
+                        PARTITION BY trader, period, category ORDER BY observed_at DESC, id DESC
+                    ) AS latest FROM leaderboard_observations
+                ) WHERE latest = 1 ORDER BY observed_at DESC, rank IS NULL, rank, profit DESC, trader LIMIT 20
+            """),
+            "markets": ("market_snapshots", """
+                SELECT ticker, title, yes_ask, no_ask, volume, captured_at FROM (
+                    SELECT *, ROW_NUMBER() OVER (
+                        PARTITION BY ticker ORDER BY captured_at DESC, id DESC
+                    ) AS latest FROM market_snapshots
+                ) WHERE latest = 1 AND volume > 0
+                ORDER BY captured_at DESC, volume DESC, ticker LIMIT 8
+            """),
+            "activity": ("trader_activity", """
+                SELECT id, trader, ticker, kind, side, price, contracts, observed_at
+                FROM trader_activity ORDER BY id DESC LIMIT 20
+            """),
+            "copies": ("hypothetical_copies", """
+                SELECT id, trader, ticker, side, entry_price, exit_price, contracts, fee, pnl
+                FROM hypothetical_copies ORDER BY created_at DESC, id DESC LIMIT 8
+            """),
+        }
+        return {
+            key: [dict(row) for row in db.execute(sql)] if table in tables else []
+            for key, (table, sql) in queries.items()
+        }
+
+
 # --------------------------------------------------------------------------- #
 # Penny / sub-penny board
 # --------------------------------------------------------------------------- #
-PENNY_UNIVERSE = [
-    "SNDL", "NAK", "LCID", "PLUG", "AMC", "KOSS", "QS", "OPEN", "MVIS",
+
+# Genuinely sub-penny. Alpaca does not serve OTC data at all (verified: SPY
+# returns bars, AABB returns none), so this layer can only come from yfinance.
+# Two tiers because the risk profile differs sharply:
+#   SUB_PENNY  - under \$0.001: one tick is >=10% of price, exits are often impossible
+#   LOW_PENNY  - \$0.001..\$0.01: still sub-penny, meaningfully more tradeable
+SUB_PENNY_UNIVERSE = [
+    "LTNC", "INND", "CYBL", "MJNA", "ILUS", "BSSP", "GEGI", "TPTW", "NSAV", "ONCI",
 ]
+LOW_PENNY_UNIVERSE = [
+    "AABB", "DPLS", "VPLM",
+]
+PENNY_UNIVERSE = SUB_PENNY_UNIVERSE + LOW_PENNY_UNIVERSE
 
 
 def penny_board_payload(tickers: list[str] | None = None, rvol_min: float = 1.5) -> dict:
@@ -284,10 +350,21 @@ def penny_board_payload(tickers: list[str] | None = None, rvol_min: float = 1.5)
             signal = "quiet"
 
         flags = []
-        if last < 1.0:
-            flags.append("penny")
+        # Reg NMS Rule 612: tick is $0.0001 below $1.00. At $0.0001 one tick is
+        # 100% of the price, so "spread in bps" is meaningless here and the honest
+        # risk number is what a single tick costs as a percentage of price.
+        tick = 0.0001 if last < 1.0 else 0.01
+        tick_pct = (tick / last) if last > 0 else None
+        tier = (
+            "sub_penny" if last < 0.001
+            else "low_penny" if last < 0.01
+            else "penny" if last < 1.0
+            else "small_cap"
+        )
         if last < 0.001:
             flags.append("sub_penny")
+        if tick_pct is not None and tick_pct > 0.20:
+            flags.append("one_tick_over_20pct")
         if len(s) < 120:
             flags.append("short_history")
         if from_hi is not None and from_hi < -0.5:
@@ -303,6 +380,9 @@ def penny_board_payload(tickers: list[str] | None = None, rvol_min: float = 1.5)
             score += 8.0
         if "down_50_from_high" in flags:
             score -= 10.0
+        # A wide tick is a real handicap, not a neutral fact.
+        if tick_pct is not None:
+            score -= min(tick_pct * 30.0, 15.0)
         score = float(min(max(score, 0.0), 100.0))
 
         cards.append(
@@ -317,6 +397,8 @@ def penny_board_payload(tickers: list[str] | None = None, rvol_min: float = 1.5)
                 "from_high": from_hi,
                 "signal": signal,
                 "score": score,
+                "tier": tier,
+                "tick_pct": tick_pct,
                 "flags": flags,
                 "spark": [float(v) for v in s.tail(40).to_numpy()],
             }

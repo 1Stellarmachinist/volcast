@@ -185,12 +185,49 @@ button.link {
   .bt-head { flex-direction: column; align-items: stretch; }
 }
 
+
+/* ---- Kalshi tracker ---------------------------------------------------- */
+.kalshi-panel {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
 button.ghost.wide { width: 100%; padding: 11px 16px; border-color: var(--accent); color: var(--accent); }
+
+.kalshi-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; }
+.kalshi-flow { margin: 12px 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.kalshi-flow-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.kalshi-flow-labels { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; }
+.kalshi-flow-bar { height: 5px; background: #f87171; border-radius: 4px; overflow: hidden; margin: 6px 0 9px; }
+.kalshi-flow-bar span { display: block; height: 100%; background: var(--accent); }
+.kalshi-flow-scroll { overflow-x: auto; }
+.research-start, .research-running { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 12px 0; }
+.research-start > div, .research-running > div { display: flex; flex-direction: column; gap: 2px; margin-right: auto; }
+.paper-auto-start > div { display: flex; flex-direction: column; gap: 2px; margin-right: auto; }
+.paper-auto-start label { display: flex; align-items: center; gap: 8px; }
+.paper-threshold { width: 90px; }
+.paper-pnl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 6px; }
+.paper-pnl-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }
+.paper-pnl-grid strong { font-size: 20px; }
+@media (max-width: 650px) { .paper-pnl-grid { grid-template-columns: 1fr; } }
+.kalshi-actions { display: flex; align-items: center; gap: 14px; margin: 8px 0; }
+.advanced-import { margin-top: 12px; }
+.advanced-import summary { color: var(--muted); cursor: pointer; font-size: 13px; }
+.advanced-import form { margin-top: 14px; }
+.kalshi-columns > div, .kalshi-copies { overflow-x: auto; }
+.kalshi-panel h3 { font-size: 13px; margin: 14px 0 6px; }
+.kalshi-panel table { font-size: 13px; }
+.kalshi-ticker { display: block; color: var(--muted); overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+  .kalshi-columns { grid-template-columns: 1fr; gap: 12px; }
+}
 
 /* ---- Kalshi-style card board ------------------------------------------- */
 .board { max-width: 1180px; }
 
-.head-actions { display: flex; gap: 8px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tracker-link { color: var(--accent); font-size: 13px; text-underline-offset: 3px; }
 
 .toolbar {
   display: flex; align-items: center; justify-content: space-between;
@@ -294,3 +331,21 @@ button.ghost.wide { width: 100%; padding: 11px 16px; border-color: var(--accent)
   .metrics .k { display: inline; margin-right: 5px; }
   .search { width: 100px; }
 }
+
+/* ---- sub-penny tiers --------------------------------------------------- */
+.tier-sub_penny { background: rgba(248,113,113,.16); color: #fca5a5; }
+.tier-low_penny { background: rgba(251,191,36,.16); color: var(--bad); }
+.tier-penny { background: rgba(34,211,238,.14); color: #22d3ee; }
+.tier-small_cap { background: rgba(139,152,165,.12); color: var(--muted); }
+
+/* Sub-penny prices need a fixed-tabular face or the decimal points jitter. */
+.card-top .px { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* ---- sub-penny tier tags ------------------------------------------------ */
+.tier-sub_penny { background: rgba(248,113,113,.16); color: var(--error); }
+.tier-low_penny { background: rgba(251,191,36,.16); color: var(--bad); }
+.tier-penny { background: rgba(139,152,165,.12); color: var(--muted); }
+.tier-small_cap { background: rgba(34,211,238,.12); color: #22d3ee; }
+
+/* The tick-cost metric is the one that kills sub-penny trades; make it legible. */
+.metrics .v.down { color: var(--error); }

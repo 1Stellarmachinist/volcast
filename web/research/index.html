@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kalshi research — what the data says</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --ink: #e6e9ef;
+    --dim: #98a1b3; --good: #4ade80; --bad: #f87171; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 72px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em;
+       color: var(--dim); margin: 34px 0 10px; font-weight: 600; }
+  p.lede { color: var(--dim); margin: 0 0 8px; max-width: 68ch; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px 18px; margin: 12px 0; }
+  .verdict { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+  .verdict strong { font-size: 17px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--dim); font-weight: 600; font-size: 12px;
+       text-transform: uppercase; letter-spacing: .06em; }
+  tbody tr:last-child td { border-bottom: none; }
+  .pos { color: var(--good); } .neg { color: var(--bad); } .muted { color: var(--dim); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; border: 1px solid var(--line); }
+  .pill.bad { color: var(--bad); border-color: #4a2226; background: #241416; }
+  .pill.good { color: var(--good); border-color: #1f4030; background: #12241a; }
+  .pill.warn { color: var(--warn); border-color: #4a3c12; background: #241f10; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  .note { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .empty { color: var(--dim); font-style: italic; }
+  .bars { display: flex; gap: 2px; height: 8px; margin-top: 6px; }
+  .bars i { display: block; height: 100%; border-radius: 2px; background: var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kalshi research</h1>
+  <p class="lede">What was measured, not what is hoped for. Every figure below is read
+     from the files the measurement tools wrote; nothing here places an order or needs
+     an API key.</p>
+  <div id="root"><p class="empty">loading…</p></div>
+</div>
+
+<script>
+const fmt = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
+const cents = (v, d = 2) => (v === null || v === undefined) ? "—" : (v > 0 ? "+" : "") + fmt(v, d) + "¢";
+const pct = (v, d = 1) => (v === null || v === undefined) ? "—" : fmt(v * 100, d) + "%";
+const klass = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "muted");
+
+function calibrationCard(c) {
+  if (!c || !c.observations) {
+    return `<div class="card"><span class="empty">No calibration data yet. Run the
+      backfill: <code>node live/calibration.mjs --series KXBTCD --max 300</code></span></div>`;
+  }
+  const rows = c.curve.map((r) => `
+    <tr>
+      <td>${r.bucket}¢</td>
+      <td>${r.n}</td>
+      <td>${r.events}</td>
+      <td>${pct(r.implied)}</td>
+      <td>${pct(r.actual)}</td>
+      <td class="${klass(r.gap)}">${r.gap > 0 ? "+" : ""}${(r.gap * 100).toFixed(1)}%</td>
+      <td class="muted">${fmt(r.brier, 4)}</td>
+    </tr>`).join("");
+
+  const subs = c.subsets.map((s) => {
+    const sig = Math.abs(s.t) > 2;
+    return `<tr>
+      <td>${s.label}</td>
+      <td>${s.n}</td>
+      <td>${s.events}</td>
+      <td class="${klass(s.edge)}">${cents(s.edge)}</td>
+      <td class="${klass(s.edge)}">${fmt(s.t)}</td>
+      <td>${sig ? `<span class="pill bad">significant</span>` : `<span class="pill">noise</span>`}</td>
+    </tr>`;
+  }).join("");
+
+  return `
+  <div class="card">
+    <div class="verdict">
+      <strong>${c.observations.toLocaleString()} observations</strong>
+      <span class="muted">across ${c.events} independent events</span>
+      <span class="pill ${c.brier < 0.1 ? "good" : "warn"}">Brier ${fmt(c.brier, 4)}</span>
+    </div>
+    <div class="note">When the market says 30%, does it happen 30% of the time?
+      The gap column is the answer: near zero means no bias to trade.</div>
+  </div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Price bucket</th><th>n</th><th>events</th>
+        <th>implied</th><th>actual</th><th>gap</th><th>Brier</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Trade held to settlement</th><th>n</th><th>events</th>
+        <th>edge/trade</th><th>t</th><th>verdict</th></tr></thead>
+      <tbody>${subs}</tbody>
+    </table>
+    <div class="note">A negative edge with a large |t| means the strategy loses
+      <em>reliably</em> — that is a finding, not a failure.</div>
+  </div>`;
+}
+
+function paperCard(p) {
+  if (!p || !p.equity_samples) {
+    return `<div class="card"><span class="empty">No paper run yet. Run
+      <code>node live/paper-maker.mjs</code> to collect one.</span></div>`;
+  }
+  return `<div class="card">
+    <div class="grid2">
+      <div>
+        <table>
+          <tbody>
+            <tr><td>Net P&amp;L</td><td class="${klass(p.net)}">$${fmt(p.net)}</td></tr>
+            <tr><td>Max drawdown</td><td class="neg">$${fmt(p.max_drawdown)}</td></tr>
+            <tr><td>Per hour</td><td class="${klass(p.per_hour)}">$${fmt(p.per_hour, 3)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <table>
+          <tbody>
+            <tr><td>Fills</td><td>${p.fills} (${p.buys} buy / ${p.sells} sell)</td></tr>
+            <tr><td>Contracts</td><td>${p.contracts}</td></tr>
+            <tr><td>Window</td><td>${fmt(p.hours, 2)}h</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="note">Profit smaller than its own drawdown, in one window, is what
+      noise looks like. Read the drawdown before the P&amp;L.</div>
+  </div>`;
+}
+
+function driftCard(d) {
+  if (!d || !d.samples) {
+    return `<div class="card"><span class="empty">No drift data yet. Run
+      <code>node live/grid.mjs</code>.</span></div>`;
+  }
+  const rows = (d.horizons || []).map((h) => `
+    <tr>
+      <td>${h.horizon_s}s</td>
+      <td>${h.pairs.toLocaleString()}</td>
+      <td>${fmt(h.mean_abs_cents)}¢</td>
+      <td>${fmt(h.pct_moved, 0)}%</td>
+      <td class="${h.mean_abs_cents > d.half_spread_cents ? "neg" : "pos"}">
+        ${cents(d.half_spread_cents - h.mean_abs_cents)}</td>
+    </tr>`).join("");
+  return `<div class="card">
+    <div class="verdict">
+      <strong>Half-spread ${fmt(d.half_spread_cents)}¢</strong>
+      <span class="muted">vs the price's own wander</span>
+    </div>
+    <table style="margin-top:12px">
+      <thead><tr><th>Horizon</th><th>pairs</th><th>mean |move|</th>
+        <th>moved at all</th><th>maker margin</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="note">A maker collects the half-spread and absorbs the wander.
+      Where the margin column is negative, market making loses even with zero fees.</div>
+  </div>`;
+}
+
+async function boot() {
+  const root = document.getElementById("root");
+  try {
+    const r = await fetch("/api/research/summary");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const s = await r.json();
+    if (!s.status.any_data) {
+      root.innerHTML = `<div class="card"><strong>No data yet.</strong>
+        <div class="note">The research files are not present in
+        <code>${s.status.out_dir}</code>. Run one of the collectors in the fasttrade
+        project, then reload.</div></div>`;
+      return;
+    }
+    root.innerHTML = `
+      <h2>Is the market calibrated?</h2>
+      ${calibrationCard(s.calibration)}
+      <h2>Can a maker earn the spread?</h2>
+      ${driftCard(s.drift)}
+      <h2>Paper market maker</h2>
+      ${paperCard(s.paper)}`;
+  } catch (err) {
+    root.innerHTML = `<div class="card"><strong>Could not load.</strong>
+      <div class="note">${err.message}</div></div>`;
+  }
+}
+boot();
+</script>
+</body>
+</html>

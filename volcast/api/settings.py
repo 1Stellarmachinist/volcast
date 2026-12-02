@@ -9,6 +9,7 @@ looked expired after 15 minutes.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,7 +45,10 @@ class Settings(BaseSettings):
 
     # --- Storage -------------------------------------------------------------
     db_path: str = ".volcast/volcast.db"
-
+    kalshi_db_path: str | None = None
+    kalshi_api_key: str | None = None
+    kalshi_private_key_path: Path | None = None
+    fasttrade_report_path: Path = Path("C:/Users/Daniel/fasttrade/live/markout-report.json")
     # --- Model / jobs --------------------------------------------------------
     engine: str = "drift"
     allow_chronos: bool = False

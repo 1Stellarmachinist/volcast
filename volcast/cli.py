@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from . import __version__
 from .commands import _args
@@ -73,9 +74,29 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--universe", action="store_true", help="check symbols against Alpaca tradable list")
     a.set_defaults(func=_args.dispatch, handler="alpaca")
 
-    t = sub.add_parser("ft", help="Chronos-2 fine-tuning (GPU only)")
-    _args.add_common(t)
-    t.set_defaults(func=_args.dispatch, handler="ft")
+    k = sub.add_parser("kalshi", help="track public Kalshi observations and market quotes")
+    k.add_argument("--db", type=Path, default=None, help="SQLite database path")
+    k_sub = k.add_subparsers(dest="action", required=True)
+    k_snapshot = k_sub.add_parser("snapshot", help="save current public market quotes")
+    k_snapshot.add_argument("--limit", type=int, default=1000)
+    k_snapshot.add_argument("--pages", type=int, default=10)
+    k_snapshot.add_argument("--min-volume", type=float, default=0)
+    k_snapshot.add_argument("--series", help="restrict the snapshot to a Kalshi series ticker")
+    k_sub.add_parser("summary", help="show tracked traders and latest quotes")
+    k_leader = k_sub.add_parser("leaderboard", help="import leaderboard rows from a JSON array")
+    k_leader.add_argument("json_file", type=Path)
+    k_leader.add_argument("--source", default="manual")
+    k_markout = k_sub.add_parser("markout", help="collect and report public-trade markouts")
+    k_markout.add_argument("--duration", type=int, default=300, help="collection seconds")
+    k_markout.add_argument("--interval", type=float, default=5.0, help="seconds between public-trade samples")
+    k_markout.add_argument("--max-tickers", type=int, default=50)
+    k_sub.add_parser("markout-report", help="resolve matured markouts and print the report")
+    k_ws = k_sub.add_parser("markout-ws", help="collect synchronized markouts from Kalshi WebSocket")
+    k_ws.add_argument("--duration", type=int, default=900, help="collection seconds")
+    k_ws.add_argument("--markets", type=int, default=50, help="number of liquid markets")
+    k_ws.add_argument("--api-key", help="Kalshi API key ID, or use VOLCAST_KALSHI_API_KEY")
+    k_ws.add_argument("--private-key", type=Path, help="PEM path, or use VOLCAST_KALSHI_PRIVATE_KEY_PATH")
+    k.set_defaults(func=_args.dispatch, handler="kalshi")
 
     return p
 
@@ -90,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     from .commands import forecast as cmd_forecast
     from .commands import ft as cmd_ft
     from .commands import growth as cmd_growth
+    from .commands import kalshi as cmd_kalshi
     from .commands import screen as cmd_screen
     from .commands import strat as cmd_strat
     from .commands import subpenny as cmd_subpenny
@@ -100,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         "strat": cmd_strat.run,
         "cs": cmd_cs.run,
         "growth": cmd_growth.run,
+        "kalshi": cmd_kalshi.run,
         "alpaca": cmd_alpaca.run,
         "subpenny": cmd_subpenny.run,
         "followthrough": cmd_followthrough.run,

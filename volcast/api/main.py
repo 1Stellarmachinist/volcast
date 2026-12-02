@@ -15,6 +15,7 @@ from . import db as dbmod
 from .routes_auth import router as auth_router
 from .routes_market import router as market_router
 from .routes_passkey import router as passkey_router
+from .routes_research import router as research_router
 from .service import clean_payload
 from .settings import get_settings
 
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(passkey_router)
     app.include_router(market_router)
+    app.include_router(research_router)
 
     @app.get("/api/health")
     def health():
@@ -88,6 +90,11 @@ def create_app() -> FastAPI:
 
     # Serve the built PWA if it exists (web/dist). Harmless when absent.
     dist = Path(__file__).resolve().parents[2] / "web" / "dist"
+    research = Path(__file__).resolve().parents[2] / "web" / "research"
+    # The research page is plain HTML, so it can be mounted ahead of the SPA
+    # without rebuilding the Vite bundle.
+    if research.is_dir():
+        app.mount("/research", StaticFiles(directory=str(research), html=True), name="research")
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=str(dist), html=True), name="web")
 

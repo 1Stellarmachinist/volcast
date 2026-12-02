@@ -360,10 +360,10 @@ function describePasskeyError(err: unknown, op: 'create' | 'get'): string {
   if (name === 'NotAllowedError') {
     return op === 'create'
       ? 'Cancelled, or this device/browser refused the passkey. Try again and approve the prompt.'
-      : 'Cancelled. If you have never created a passkey here, use "Create account" below.'
+      : 'Passkey sign-in was cancelled or the passkey was unavailable. Try the device or passkey provider you used to create it.'
   }
   if (name === 'SecurityError') {
-    return `This page's address (${origin}) is not a valid passkey domain. Passkeys need a real domain name such as http://localhost:8000 � an IP like 127.0.0.1 is rejected.`
+    return `Passkeys require the configured domain. On this PC, open http://localhost:${window.location.port || '8000'} and try again. Current address: ${origin}.`
   }
   if (name === 'NotSupportedError') {
     return 'This browser or device does not support the required passkey type.'
