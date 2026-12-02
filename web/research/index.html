@@ -54,7 +54,11 @@
 
 <script>
 const fmt = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
-const cents = (v, d = 2) => (v === null || v === undefined) ? "—" : (v > 0 ? "+" : "") + fmt(v, d) + "¢";
+// The JSON carries DOLLARS (probabilities), not cents. A -0.036 edge is -3.6c,
+// so the value must be multiplied by 100 before the "c" suffix is attached --
+// without this the page printed "-0.04c" for an edge the README reports as
+// "-3.60c", which reads like a rounding error but is a 90x understatement.
+const cents = (v, d = 2) => (v === null || v === undefined) ? "—" : (v > 0 ? "+" : "") + fmt(v * 100, d) + "¢";
 const pct = (v, d = 1) => (v === null || v === undefined) ? "—" : fmt(v * 100, d) + "%";
 const klass = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "muted");
 
@@ -157,7 +161,7 @@ function driftCard(d) {
       <td>${fmt(h.mean_abs_cents)}¢</td>
       <td>${fmt(h.pct_moved, 0)}%</td>
       <td class="${h.mean_abs_cents > d.half_spread_cents ? "neg" : "pos"}">
-        ${cents(d.half_spread_cents - h.mean_abs_cents)}</td>
+        ${(d.half_spread_cents - h.mean_abs_cents > 0 ? "+" : "")}${fmt(d.half_spread_cents - h.mean_abs_cents)}¢</td>
     </tr>`).join("");
   return `<div class="card">
     <div class="verdict">
