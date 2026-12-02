@@ -44,3 +44,7 @@ desktop.ini
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Local secrets
+.secrets/
+
