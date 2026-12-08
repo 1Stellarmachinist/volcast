@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import statistics
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -85,6 +86,10 @@ def status() -> dict:
         "paper-fills.jsonl",
         "paper-equity.jsonl",
         "grid-mids.jsonl",
+        "fastcast-fills.jsonl",
+        "fastcast-equity.jsonl",
+        "fastcast-health.jsonl",
+        "fastcast-positions.json",
     ):
         p = FASTTRADE_OUT / name
         files[name] = {
@@ -230,6 +235,215 @@ def paper() -> dict:
         "hours": round(hours, 3),
         "per_hour": round((last - first) / hours, 4) if hours > 0 else None,
     }
+
+
+# Two risk checks. A runner that misses one 15-minute pass is late; two is stale.
+_FASTCAST_STALE = timedelta(minutes=30)
+_FASTCAST_FILLS = "fastcast-fills.jsonl"
+_FASTCAST_EQUITY = "fastcast-equity.jsonl"
+_FASTCAST_HEALTH = "fastcast-health.jsonl"
+_FASTCAST_POSITIONS = "fastcast-positions.json"
+
+
+def _read_json_obj(name: str) -> dict | None:
+    path = FASTTRADE_OUT / name
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _parse_time(value) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _fastcast_empty(note: str) -> dict:
+    return {
+        "empty": True,
+        "paper": True,
+        "equity_start": None,
+        "equity_now": None,
+        "net": None,
+        "max_drawdown": None,
+        "max_drawdown_pct": None,
+        "fees": 0.0,
+        "funding": 0.0,
+        "trade_count": 0,
+        "win_rate": None,
+        "last_update": None,
+        "stale": False,
+        "stale_after_minutes": int(_FASTCAST_STALE.total_seconds() // 60),
+        "out_dir": str(FASTTRADE_OUT),
+        "note": note,
+    }
+
+
+@router.get("/fastcast/summary")
+def fastcast_summary() -> dict:
+    """Paper book headline. Stale means the runner has not written for 30 minutes."""
+    equity_rows = [r for r in _read_jsonl(_FASTCAST_EQUITY) if _num(r.get("equity")) is not None]
+    fills = _read_jsonl(_FASTCAST_FILLS)
+    health_rows = _read_jsonl(_FASTCAST_HEALTH)
+    snap = _read_json_obj(_FASTCAST_POSITIONS) or {}
+    if not equity_rows and not fills and not health_rows and not snap:
+        return _fastcast_empty(
+            "No Fastcast paper run yet. Start it with: python -m volcast.fastcast.paper"
+        )
+
+    series = []
+    for row in equity_rows:
+        stamp = _parse_time(row.get("time"))
+        equity = _num(row.get("equity"))
+        if stamp is None or equity is None:
+            continue
+        series.append((stamp, equity))
+    series.sort(key=lambda item: item[0])
+
+    start = _num(snap.get("start_equity"))
+    if start is None and series:
+        start = series[0][1]
+    now_equity = series[-1][1] if series else _num(snap.get("equity"))
+    snap_time = _parse_time(snap.get("time"))
+    snap_equity = _num(snap.get("equity"))
+    if snap_equity is not None and snap_time is not None and (not series or snap_time >= series[-1][0]):
+        now_equity = snap_equity
+
+    peak = float("-inf")
+    max_dd = 0.0
+    max_dd_pct = 0.0
+    for _, equity in series:
+        peak = max(peak, equity)
+        dd = peak - equity
+        max_dd = max(max_dd, dd)
+        if peak > 0:
+            max_dd_pct = max(max_dd_pct, dd / peak)
+    if snap_equity is not None and series:
+        peak = max(peak, snap_equity)
+        dd = peak - snap_equity
+        max_dd = max(max_dd, dd)
+        if peak > 0:
+            max_dd_pct = max(max_dd_pct, dd / peak)
+
+    closes = [f for f in fills if f.get("closed") and _num(f.get("realized")) is not None]
+    wins = [f for f in closes if (_num(f.get("realized")) or 0) > 0]
+    fees = sum(_num(f.get("fee"), 0) or 0 for f in fills)
+    funding = _num(snap.get("funding_paid"))
+    if funding is None and equity_rows:
+        funding = _num(equity_rows[-1].get("funding_paid"), 0.0)
+    funding = 0.0 if funding is None else funding
+
+    times = [item[0] for item in series]
+    times.extend(_parse_time(row.get("time")) for row in health_rows)
+    if snap_time is not None:
+        times.append(snap_time)
+    times = [t for t in times if t is not None]
+    last = max(times) if times else None
+    stale = True if last is None else (datetime.now(timezone.utc) - last) > _FASTCAST_STALE
+    net = None if start is None or now_equity is None else now_equity - start
+    return {
+        "empty": False,
+        "paper": True,
+        "equity_start": None if start is None else round(start, 4),
+        "equity_now": None if now_equity is None else round(now_equity, 4),
+        "net": None if net is None else round(net, 4),
+        "max_drawdown": round(max_dd, 4) if series or snap_equity is not None else None,
+        "max_drawdown_pct": round(max_dd_pct, 6) if series or snap_equity is not None else None,
+        "fees": round(fees, 4),
+        "funding": round(funding, 4),
+        "trade_count": len(fills),
+        "win_rate": round(len(wins) / len(closes), 4) if closes else None,
+        "last_update": None if last is None else last.isoformat(),
+        "stale": stale,
+        "stale_after_minutes": int(_FASTCAST_STALE.total_seconds() // 60),
+        "out_dir": str(FASTTRADE_OUT),
+        "note": None,
+    }
+
+
+@router.get("/fastcast/positions")
+def fastcast_positions() -> dict:
+    """Open paper positions with ROE and the stop level. No resume blob."""
+    snap = _read_json_obj(_FASTCAST_POSITIONS)
+    if not snap:
+        return {"time": None, "paper": True, "positions": [], "note": "No Fastcast paper run yet."}
+    rows = snap.get("positions")
+    return {
+        "time": snap.get("time"),
+        "paper": True,
+        "equity": snap.get("equity"),
+        "start_equity": snap.get("start_equity"),
+        "gross": snap.get("gross"),
+        "funding_paid": snap.get("funding_paid"),
+        "fees_paid": snap.get("fees_paid"),
+        "positions": rows if isinstance(rows, list) else [],
+    }
+
+
+@router.get("/fastcast/fills")
+def fastcast_fills(limit: int = 50, offset: int = 0) -> dict:
+    """Fills, newest first. ``limit`` is 1 to 500."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise HTTPException(status_code=400, detail="limit must be an integer from 1 to 500")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be an integer >= 0")
+    rows = list(reversed(_read_jsonl(_FASTCAST_FILLS)))
+    return {
+        "paper": True,
+        "total": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "rows": rows[offset:offset + limit],
+    }
+
+
+@router.get("/fastcast/equity")
+def fastcast_equity(limit: int = 1500) -> dict:
+    """Equity series, oldest first. Long runs keep the most recent points."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise HTTPException(status_code=400, detail="limit must be an integer >= 1")
+    limit = min(limit, 5000)
+    rows = [r for r in _read_jsonl(_FASTCAST_EQUITY) if _num(r.get("equity")) is not None]
+    total = len(rows)
+    if total > limit:
+        rows = rows[-limit:]
+    return {"paper": True, "total": total, "points": rows}
+
+
+@router.get("/fastcast/health")
+def fastcast_health() -> dict:
+    """Latest leg health and the risk gate. The resume blob stays on disk."""
+    rows = _read_jsonl(_FASTCAST_HEALTH)
+    if not rows:
+        return {
+            "time": None,
+            "paper": True,
+            "legs": [],
+            "risk_gate": None,
+            "min_observations": 14,
+            "flat_reason": (
+                "No Fastcast paper run yet. Once the runner starts, the book stays "
+                "flat until a leg has 14 scored holds. Those holds are scored from "
+                "prices, so it does not trade just to fill the window."
+            ),
+            "chronos": None,
+            "positions": 0,
+            "note": "No Fastcast paper run yet.",
+        }
+    last = dict(rows[-1])
+    last.pop("state", None)
+    last["paper"] = True
+    return last
 
 
 @router.get("/drift")
