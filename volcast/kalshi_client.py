@@ -64,6 +64,11 @@ The read-only research modules (``kalshi_tracker``, ``kalshi_live``,
 ``kalshi_markout``, ``kalshi_markout_ws``) do not place orders. This module
 does not change their signatures.
 
+Perpetual futures are a different order route and a different price.
+``OrderRequest`` still rejects a price outside (0, 1). Use
+``volcast.kalshi_perp.KalshiPerpClient`` for margin orders. Live perp
+orders need ``dry_run=False`` and ``allow_live=True``.
+
 The package ``__init__`` imports pandas. Importing ``volcast.kalshi_client``
 therefore imports pandas, which is already a volcast dependency. This
 module itself does not import pandas, numpy, or chronos.

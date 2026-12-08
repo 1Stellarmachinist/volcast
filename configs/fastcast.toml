@@ -1,63 +1,80 @@
-# Fastcast profile.
+# Fastcast crypto profile.
 #
-# 15-minute cross-sectional book. Chronos-3 forecasts the close N bars ahead
-# from OHLCV log-returns, realised vol, funding, and calendar covariates.
-# Expected return is the signal. It is filtered by the funding penalty, the
-# adverse-entry rule, inventory skew, and an EMA trend gate, then ranked
-# inside each venue on its own (crypto vs xyz stock perps). Long the
-# strongest, short the weakest, size to a volatility target.
+# Kalshi crypto perpetual futures only. xyz is empty on purpose: a US person
+# in South Carolina does not get the Hyperliquid stock-perp book. Put symbols
+# in venues.xyz only if a later venue is actually wired.
 #
-# Load this with volcast.fastcast.load_fastcast_config. The research loader
-# (volcast.config.load_config, used by `volcast strat -c`) rejects it on
-# purpose: the two schemas are not interchangeable.
+# The alpha refreshes every signal_interval_bars hourly bars (24h). The
+# 15-minute clock is the risk and stop clock, not a signal refresh. Kalshi
+# perp candles are 1, 60, or 1440 minutes; there is no 15-minute candle.
 #
-# Fractions are decimals: 0.15 is 15%. Tiers are configurable. The
-# consecutive-loss count and the cooldown length are operational defaults;
-# the strategy brief names the cooldown but not these two numbers.
+# Chronos-3-mini is the CPU model. Base needs a GPU. Funding is a cost, not
+# a model input, unless funding_as_target is set and every bar has its own rate.
 #
-# Chronos-3 is not installed here. The forecast call takes an injected
-# pipeline. The checkpoint the rest of this repo actually calls is
-# amazon/chronos-2, univariate, via volcast.forecast.
+# Fractions are decimals: 0.15 is 15%. Load with
+# volcast.fastcast.load_fastcast_config. volcast strat -c rejects this file.
 #
-# Venue tickers below are placeholders, not a researched universe. xyz names
-# use the Hyperliquid HIP-3 `xyz:` prefix. This repo has no xyz or funding
-# feed; a name with no funding series is dropped when the penalty is on.
+# periods_per_year must equal 365 * 24 * 60 / bar_minutes. 8760 is the hourly
+# count. 365 on a 4-hour bar is the sizing bug this file refuses.
 
 [forecast]
-model_id = "amazon/chronos-3-base"
+model_id = "amazon/chronos-3-mini"
 context_len = 256
-horizon_bars = 4          # N bars ahead; 4 x 15 minutes = 1 hour
-bar_minutes = 15
+horizon_bars = 24
+bar_minutes = 60
 vol_window = 20
 quantile_levels = [0.1, 0.5, 0.9]
-cross_learning = false    # do not let one venue's batch inform the other
+cross_learning = false
+funding_as_target = false
 
 [rebalance]
 interval_minutes = 15
+signal_interval_bars = 24
 
 [venues]
-crypto = ["BTC", "ETH", "SOL"]
-xyz = ["xyz:AAPL", "xyz:MSFT", "xyz:NVDA", "xyz:AMZN", "xyz:TSLA", "xyz:GOOGL", "xyz:META"]
+crypto = [
+  "KXAAVEPERP", "KXADAPERP", "KXBCHPERP", "KXBNBPERP", "KXBTCPERP",
+  "KXDOGEPERP", "KXETHPERP", "KXHYPEPERP", "KXKSHIBPERP", "KXLINKPERP",
+  "KXLTCPERP", "KXNEARPERP", "KXSOLPERP", "KXSUIPERP", "KXUNIPERP",
+  "KXVVVPERP", "KXWLDPERP", "KXXRPPERP", "KXZECPERP",
+]
+xyz = []
+
+[ensemble]
+momentum_lookback_bars = 168
+reversal_lookback_bars = 72
+health_window = 14
+health_min_observations = 14
+health_min_hit_rate = 0.50
+health_blowout_multiple = 3.0
 
 [cost]
 funding_penalty = true
-adverse_entry_bps = 8.0  # do not chase a mark that has already moved this far
-inventory_skew = 0.5     # score points subtracted per unit of current weight
+adverse_entry_bps = 8.0
+inventory_skew = 0.5
+taker_fee_rate = 0.0012
+maker_fee_rate = 0.0002
+min_edge_rate = 0.0024
+funding_cap = 0.02
+funding_deadband = 0.0001
+funding_window_hours = 8.0
 
 [trend]
-ema_span = 48             # 48 x 15 minutes = 12 hours
+ema_span = 48
 
 [sizing]
 target_vol = 0.15
-max_weight = 0.25
-# 15-minute bars, 24/7: 365 * 24 * 4. Not the 252-day count used by the
-# equity research sizer.
-periods_per_year = 35040
+max_weight = 0.15
+max_gross = 0.80
+max_correlation = 0.85
+min_volume_usd = 2000000.0
+max_turnover = 0.40
+periods_per_year = 8760
 
 [risk]
 daily_loss_halt = 0.15
 drawdown_halt = 0.25
-max_consecutive_losses = 3
+max_consecutive_losses = 5
 cooldown_minutes = 60
 max_entries_per_day = 8
 
@@ -67,23 +84,22 @@ arm_roe = 0.08
 timeout_days = 7
 leverage = 1.0
 
-# Five tiers. The first arms with arm_roe. Lock fractions run from 30% to 85%.
 [[dsl.tiers]]
 min_roe = 0.08
 lock_fraction = 0.30
 
 [[dsl.tiers]]
-min_roe = 0.12
-lock_fraction = 0.4375
+min_roe = 0.15
+lock_fraction = 0.45
 
 [[dsl.tiers]]
-min_roe = 0.16
-lock_fraction = 0.575
+min_roe = 0.30
+lock_fraction = 0.60
 
 [[dsl.tiers]]
-min_roe = 0.20
-lock_fraction = 0.7125
+min_roe = 0.50
+lock_fraction = 0.75
 
 [[dsl.tiers]]
-min_roe = 0.24
+min_roe = 1.00
 lock_fraction = 0.85

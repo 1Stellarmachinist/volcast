@@ -63,7 +63,8 @@ def _open_gate():
 
 
 def _bars(symbol: str, venue: str, *, funding: float | None, gap: bool = False) -> SymbolBars:
-    idx = pd.date_range("2026-06-01", periods=40, freq="15min", tz="UTC")
+    minutes = _cfg().forecast.bar_minutes
+    idx = pd.date_range("2026-06-01", periods=80, freq=pd.Timedelta(minutes=minutes), tz="UTC")
     if gap:
         idx = idx.delete(20)
     price = 100.0 * np.exp(np.linspace(0.0, 0.05, len(idx)))
@@ -236,20 +237,33 @@ def test_chronos_frames_split_targets_from_calendar_and_omit_missing_funding():
     assert len(frames.future) == _cfg().forecast.horizon_bars
     assert frames.context["id"].nunique() == 1
 
+    # A funding series is not a model target unless the config asks for it.
     funded = _bars("BTC", "crypto", funding=0.0001)
-    both = build_chronos_frames([funded], _cfg())
+    skipped = build_chronos_frames([funded], _cfg())
+    assert skipped.funding_observed is False
+    assert "funding" not in skipped.targets
+
+    from dataclasses import replace
+
+    cfg = _cfg()
+    asked = replace(cfg, forecast=replace(cfg.forecast, funding_as_target=True))
+    both = build_chronos_frames([funded], asked)
     assert both.funding_observed is True
     assert "funding" in both.targets
     assert both.context["funding"].notna().all()
 
 
 def test_a_gap_and_a_mixed_funding_panel_are_rejected():
+    from dataclasses import replace
+
     with pytest.raises(ValueError, match="regular"):
         build_chronos_frames([_bars("BTC", "crypto", funding=None, gap=True)], _cfg())
+    cfg = _cfg()
+    asked = replace(cfg, forecast=replace(cfg.forecast, funding_as_target=True))
     with pytest.raises(ValueError, match="funding missing"):
         build_chronos_frames(
             [_bars("BTC", "crypto", funding=0.0001), _bars("ETH", "crypto", funding=None)],
-            _cfg(),
+            asked,
         )
 
 

@@ -94,3 +94,56 @@ with the HTTP status and the Kalshi `code` / `message` when the body is JSON.
 `transport`, `sleeper`, and `clock_ms` on the constructor are test hooks.
 `volcast.kalshi_auth.sign_request` is shared with the WebSocket helper; call
 it only if you are signing a request the client does not already send.
+
+## Perpetual futures
+
+Event-contract orders and perp orders are different routes. `OrderRequest`
+still rejects a price outside `(0, 1)`. A Kalshi crypto perp is priced in
+dollars per contract (`KXBTCPERP` is 0.0001 BTC, so the price is near
+$4–$5, not the coin price, and not a probability).
+
+```python
+from volcast.kalshi_perp import KalshiPerpClient, KalshiPerpData, PerpOrderRequest
+
+paper = KalshiPerpClient()  # no network
+live = KalshiPerpClient(KalshiCredentials.from_env(), dry_run=False, allow_live=True)
+data = KalshiPerpData()  # unauthenticated GETs only
+```
+
+`allow_live=True` without `dry_run=False` does nothing. `dry_run=False`
+without `allow_live=True` raises. Credentials do not flip either flag.
+
+| Method | Live route | Dry-run |
+|---|---|---|
+| `place_order(PerpOrderRequest)` | `POST /trade-api/v2/margin/orders` | In-memory ack |
+| `cancel_order` | `DELETE /trade-api/v2/margin/orders/{order_id}` | Cancels that paper order |
+| `open_orders` | `GET /trade-api/v2/margin/orders?status=resting` | Resting paper orders |
+| `positions` | `GET /trade-api/v2/margin/positions` | `[]` |
+| `risk` | `GET /trade-api/v2/margin/risk` | Empty, leverage null |
+| `balance` | `GET /trade-api/v2/margin/balance` | Paper equity on subaccount 0 |
+| `fills` | not mapped | Raises. Does not call the event fills route |
+
+`KalshiPerpData` reads `GET /margin/markets`, `GET /margin/markets/{ticker}`,
+`GET /margin/markets/{ticker}/candlesticks` (periods 1, 60, 1440 only),
+`GET /margin/funding_rates/historical`, and `GET /margin/funding_rates/estimate`.
+It does not send an API key.
+
+Position `roe` from Kalshi is a percentage and is null on a portfolio-margined
+position. `PerpPosition.roe_fraction` divides by 100. The DSL keeps its own
+fraction, `side_sign * (mark / entry - 1) * leverage`, because a null Kalshi
+ROE cannot drive the stop.
+
+Leverage is not on the position row. `risk()` reads `position_leverage` from
+`GET /margin/risk`. Three public mark fields are stored under their API names:
+`reference_price`, `settlement_mark_price`, `liquidation_mark_price`. The
+market payload does not label `reference_price` as the index. The BTC help
+page says the index is CF Benchmarks BRTI.
+
+`reduce_only` on a perp may be `immediate_or_cancel` or `fill_or_kill`. The
+event client still requires immediate-or-cancel only.
+
+A changelog line schedules crypto decimal order entry for 2026-12-17. That
+line is the rollout, not the product launch: 19 crypto perps were already
+active on the public markets list on 2026-12-08. This client already sends
+the fixed-point dollar string the current create-order schema requires.
+Re-read the rollout before relying on the wire format after that date.

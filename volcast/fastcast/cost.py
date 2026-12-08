@@ -61,3 +61,40 @@ def adverse_entry_ok(
 def apply_inventory_skew(score: pd.Series, inventory: pd.Series, skew: float) -> pd.Series:
     held = pd.to_numeric(inventory.reindex(score.index), errors="coerce").fillna(0.0)
     return score.astype(float) - float(skew) * held
+
+
+def funding_per_bar_from_window(
+    window_rate: float,
+    bar_minutes: int,
+    *,
+    window_hours: float = 8.0,
+    cap: float = 0.02,
+    deadband: float = 0.0001,
+) -> float:
+    """Convert one funding-window rate into the rate that accrues over one bar.
+
+    ``window_rate`` is the 8-hour crypto print (longs pay when it is positive),
+    not a rate that already belongs to ``bar_minutes``. Copying the window
+    rate onto every bar overstates the cost by ``window / bar``. Rates inside
+    the deadband are zero, matching Kalshi's crypto rule, and the result is
+    clamped to the per-window cap before it is pro-rated.
+    """
+    if isinstance(bar_minutes, bool) or not isinstance(bar_minutes, int) or bar_minutes <= 0:
+        raise ValueError("bar_minutes must be a positive int")
+    if window_hours <= 0:
+        raise ValueError("window_hours must be positive")
+    try:
+        rate = float(window_rate)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("window_rate must be finite") from exc
+    if rate != rate or rate in (float("inf"), float("-inf")):
+        raise ValueError("window_rate must be finite")
+    if abs(rate) < float(deadband):
+        rate = 0.0
+    cap = abs(float(cap))
+    if rate > cap:
+        rate = cap
+    elif rate < -cap:
+        rate = -cap
+    window_minutes = float(window_hours) * 60.0
+    return rate * (float(bar_minutes) / window_minutes)

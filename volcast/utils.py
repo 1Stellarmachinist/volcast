@@ -66,6 +66,12 @@ def zscore(s: pd.Series, window: int | None = None) -> pd.Series:
 
 
 def annualise_vol(daily_sigma: float, periods: int = 252) -> float:
+    """Annualize a per-bar sigma. ``periods`` must be the bar count of a year.
+
+    The default 252 is equity sessions. A 4-hour crypto bar is not a session
+    and not a day: use ``volcast.fastcast.annualize.crypto_periods_per_year``
+    (2190 for 4-hour bars, not 365 and not 252).
+    """
     return safe_sigma(daily_sigma) * math.sqrt(periods)
 
 
