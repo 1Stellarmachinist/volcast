@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import time
 from collections import OrderedDict
@@ -35,26 +34,15 @@ def parse_trade(row: dict) -> dict | None:
 
 
 def auth_headers(key_id: str, pem: bytes) -> dict[str, str]:
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ed25519, padding
+    """Headers for the Kalshi trade WebSocket.
 
-    timestamp = str(time.time_ns() // 1_000_000)
-    message = f"{timestamp}GET{WS_PATH}".encode()
-    key = serialization.load_pem_private_key(pem, password=None)
-    if isinstance(key, ed25519.Ed25519PrivateKey):
-        signature = key.sign(message)
-    else:
-        digest = hashes.SHA256()
-        signature = key.sign(
-            message,
-            padding.PSS(mgf=padding.MGF1(digest), salt_length=digest.digest_size),
-            digest,
-        )
-    return {
-        "KALSHI-ACCESS-KEY": key_id,
-        "KALSHI-ACCESS-SIGNATURE": base64.b64encode(signature).decode(),
-        "KALSHI-ACCESS-TIMESTAMP": timestamp,
-    }
+    The signed text is ``timestamp + "GET" + WS_PATH``. Order routes use
+    ``volcast.kalshi_auth.sign_request`` with their own method and path; this
+    function stays so existing callers keep the same signature.
+    """
+    from .kalshi_auth import sign_request
+
+    return sign_request(key_id, pem, "GET", WS_PATH)
 
 
 class KalshiLiveFeed:
