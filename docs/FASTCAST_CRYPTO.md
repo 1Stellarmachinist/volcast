@@ -190,6 +190,76 @@ not a required dependency.
 dollar string with four decimals. Count is a fixed-point contract count.
 `KXBTCPERP` contract size is 0.0001 BTC. Do not send the coin price.
 
+## Paper dashboard
+
+The runner is paper only. It constructs `KalshiPerpClient(dry_run=True)` and
+never sets `allow_live`. Fills are simulated locally at the public mark plus
+the 0.12% taker fee. Marks, hourly candles, and the funding estimate are
+unauthenticated GETs. The process starts without a Kalshi key. If both
+`VOLCAST_KALSHI_API_KEY` and `VOLCAST_KALSHI_PRIVATE_KEY_PATH` are set, those
+are the only credentials it will read, and they still do not turn dry-run off.
+
+```powershell
+.venv\Scripts\python -m volcast.fastcast.paper
+.venv\Scripts\python -m volcast.fastcast.paper --once
+```
+
+Leave it running. The first pass writes the files; after that it sleeps for
+the 15-minute risk interval. The signal refreshes once a day. Chronos is
+used only when the `chronos` package is installed and
+`VOLCAST_FASTCAST_CHRONOS` is not `0`. On this CPU-only machine it is skipped,
+and momentum and reversal still get scored. The book is flat until a leg has
+14 scored holds. Scoring uses prices, so the runner does not trade just to
+fill that window.
+
+Files, in the same directory the research API reads (`FASTTRADE_OUT`, default
+`C:\Users\Daniel\fasttrade\live\out`):
+
+| File | What it is |
+|---|---|
+| `fastcast-fills.jsonl` | time, ticker, side (`bid`/`ask`), qty, price, fee, reason (`rebalance`, `stop`, `ratchet`, `timeout`) |
+| `fastcast-equity.jsonl` | time, equity, gross notional, net P&L, drawdown in dollars, funding paid |
+| `fastcast-positions.json` | current positions with ROE and the stop level, plus the resume snapshot |
+| `fastcast-health.jsonl` | each leg on/off, hit rate, scored holds, and the risk-gate state |
+
+Restarting the process loads that snapshot and continues. A fill that was
+appended without a matching snapshot is applied once.
+
+The API, on the research router, reads those files and does not place orders:
+
+* `GET /api/research/fastcast/summary`
+* `GET /api/research/fastcast/positions`
+* `GET /api/research/fastcast/fills?limit=50&offset=0` (newest first)
+* `GET /api/research/fastcast/equity`
+* `GET /api/research/fastcast/health`
+
+The page is `/fastcast`. The signed-in penny board links to it as
+**Fastcast Paper**. It shows a PAPER badge, summary tiles, equity and
+drawdown, open positions, recent fills, and a plain-language note while the
+legs are still inside the first 14 holds. An empty directory says so instead
+of drawing an empty chart.
+
+On the computer, after `npm run build` in `web/`:
+
+```powershell
+.venv\Scripts\python tools\launch.py --no-open
+```
+
+Open `http://localhost:8000/fastcast`. During UI work, the Vite server is
+`http://localhost:5173/fastcast` and it proxies `/api` to port 8000.
+
+The phone has to reach that server. `tools/launch.py` binds `127.0.0.1` by
+default, which a phone cannot open. On the same Wi-Fi:
+
+```powershell
+.venv\Scripts\python tools\launch.py --host 0.0.0.0 --no-open
+```
+
+Then open `http://<this-computer's-LAN-ip>:8000/fastcast`. The page does not
+ask for a passkey; it only reads the paper files. Keep the bind on the LAN.
+The runner and the API have to be the same machine, or they have to share
+`FASTTRADE_OUT`, because the page is a view of those files.
+
 ## Still open
 
 * Confirm after 2026-12-17 that the decimal-order-entry rollout did not

@@ -149,6 +149,13 @@ until its health gate has 14 scored holds. The design, the walk-forward
 numbers, and the import changes for a Hummingbot controller are in
 `docs/FASTCAST_CRYPTO.md`.
 
+Paper trading for that book is `python -m volcast.fastcast.paper`. It stays
+dry-run, uses public marks, and writes `fastcast-*.jsonl` into `FASTTRADE_OUT`
+(the same folder the research API reads; the default is
+`C:\Users\Daniel\fasttrade\live\out`). The dashboard page is `/fastcast`.
+Kalshi keys are not required. See the "Paper dashboard" section of
+`docs/FASTCAST_CRYPTO.md` for the phone setup.
+
 ## Kalshi trading client
 
 `volcast.kalshi_client.KalshiClient` places event-contract orders. It is

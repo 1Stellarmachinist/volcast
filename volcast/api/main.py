@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
@@ -91,6 +91,23 @@ def create_app() -> FastAPI:
     # Serve the built PWA if it exists (web/dist). Harmless when absent.
     dist = Path(__file__).resolve().parents[2] / "web" / "dist"
     research = Path(__file__).resolve().parents[2] / "web" / "research"
+
+    @app.get("/fastcast", include_in_schema=False)
+    def fastcast_page():
+        """SPA fallback so a phone can open /fastcast on the API port."""
+        index = dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return JSONResponse(
+            status_code=404,
+            content={
+                "detail": (
+                    "The web app is not built. From web/, run npm run build, "
+                    "or open the Vite dev server and go to /fastcast."
+                )
+            },
+        )
+
     # The research page is plain HTML, so it can be mounted ahead of the SPA
     # without rebuilding the Vite bundle.
     if research.is_dir():

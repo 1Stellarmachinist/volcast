@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import KalshiLive from './KalshiLive'
 import PaperJournal from './PaperJournal'
 import FasttradeReport from './FasttradeReport'
@@ -220,6 +221,7 @@ export default function Board({ token, displayName, onSignOut }: Props) {
           </p>
         </div>
         <div className="head-actions">
+          <Link className="tracker-link" to="/fastcast">Fastcast Paper</Link>
           <a className="tracker-link" href="#kalshi-heading">Kalshi tracker</a>
           <button className="ghost" onClick={() => { void load(); void loadKalshi() }}>
             Refresh

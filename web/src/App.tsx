@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import SignIn from './pages/SignIn'
 import Board from './pages/Board'
+import FastcastPaper from './pages/FastcastPaper'
 import { post } from './auth/webauthn'
 
 type Screen = 'signin' | 'board'
@@ -8,6 +10,17 @@ type Screen = 'signin' | 'board'
 const TOKEN_KEY = 'volcast.access'
 
 export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/fastcast" element={<FastcastPaper />} />
+        <Route path="/*" element={<SignedInApp />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function SignedInApp() {
   const [screen, setScreen] = useState<Screen>('signin')
   const [token, setToken] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState<string | null>(null)
