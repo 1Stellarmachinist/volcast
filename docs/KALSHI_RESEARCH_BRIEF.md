@@ -6,7 +6,9 @@ Updated 2026-11-29
 
 Test whether short-horizon Kalshi trading can produce positive net returns after fees, delayed observation, spread, and realistic exit prices.
 
-The current system is paper-only. It does not place Kalshi orders.
+The research modules (`kalshi_tracker`, `kalshi_live`, `kalshi_markout`, `kalshi_markout_ws`) are read-only. They record public trades, quotes, and markouts. They do not place, cancel, or query orders.
+
+Order placement lives in `volcast.kalshi_client`. It is dry-run unless constructed with `dry_run=False`. See `docs/KALSHI_CLIENT.md`. The research flow described below is unchanged and still does not place orders.
 
 ## Current data sources
 

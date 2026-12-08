@@ -87,6 +87,13 @@ def load_config(path: str | os.PathLike[str] | None = None) -> Config:
             raise FileNotFoundError(f"config file not found: {p}")
         with p.open("rb") as fh:
             raw = tomllib.load(fh)
+        # Fastcast has its own strict schema. Swallowing its keys and running
+        # the equity research backtest would look like a successful load.
+        if any(key in raw for key in ("forecast", "dsl", "venues", "rebalance")):
+            raise ValueError(
+                f"{p} looks like a Fastcast config. Load it with "
+                "volcast.fastcast.load_fastcast_config, not volcast.config.load_config."
+            )
         cfg = Config(**_coerce(Config, raw))
 
     env = {}

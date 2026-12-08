@@ -59,12 +59,20 @@ undefined and pretending otherwise is how backtests lie.
 ```
 volcast/            library: data, indicators, panel, forecast, signals, sizing,
                     backtest, evaluate, finetune, plot
+volcast/fastcast/   15-minute Chronos-3 book: config, risk gate, DSL ratchet.
+                    Rank and vol-target reuse signals.py and sizing.py.
+                    configs/fastcast.toml is the strict config (not `strat -c`).
+volcast/kalshi_client.py
+                    Kalshi trading client. Dry-run by default. See
+                    docs/KALSHI_CLIENT.md. The kalshi_* research modules are
+                    read-only and are not this client.
 volcast/api/        FastAPI backend (optional "api" extra)
 volcast/commands/   CLI subcommands: forecast, screen, strat, cs, ft
 tools/              verify, launch, make_shortcut, bench
 tests/              pytest suite
 web/                Vite + React + PWA client (passkey auth, forecast table)
 configs/lowspec.toml  tuned for 2 cores / 8 GB / no GPU
+configs/fastcast.toml Fastcast defaults (15-minute rebalance, DSL, risk gates)
 ```
 
 ## Ranking small caps (`volcast pick`)
@@ -126,6 +134,27 @@ The most promising untested idea is **cross-sectional** scoring across a much
 larger universe (hundreds of names) rather than ranking 9. Nine names is too few
 for a ranking to mean much — there is no cross-section to exploit. Getting a
 broader universe needs a data source beyond yfinance's free tier.
+
+## Fastcast
+
+`configs/fastcast.toml` is a separate schema from `lowspec.toml`. Load it with
+`volcast.fastcast.load_fastcast_config`. `volcast strat -c` will refuse the file.
+
+The book rebalances every 15 minutes. Expected return comes from a Chronos-3
+close forecast (the pipeline is injected; this machine still runs the Chronos-2
+research engine, which is a different model). Names are ranked inside crypto
+and inside xyz separately, then sized with the existing vol-target helper.
+A two-phase stop (hard stop at -15% ROE, profit ratchet from +8%) and the
+entry gate (daily loss 15%, drawdown 25%, loss cooldown, 8 entries/day) are
+implemented and unit-tested. The forecast call is not.
+
+## Kalshi trading client
+
+`volcast.kalshi_client.KalshiClient` places, cancels, and queries orders,
+positions, fills, and balance. It is dry-run unless you pass `dry_run=False`.
+The older `kalshi_tracker` / `kalshi_live` / `kalshi_markout` modules are
+read-only research code and do not share this client. Contract:
+`docs/KALSHI_CLIENT.md`.
 
 ## Auth model
 
