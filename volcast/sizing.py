@@ -19,6 +19,11 @@ def target_positions(
 ) -> pd.Series:
     """Scale raw signal weights by vol-targeting.
 
+    ``periods`` is the number of bars of ``sigma_h``'s bar size in one year.
+    The default 252 is equity sessions. Crypto Fastcast passes
+    ``crypto_periods_per_year(bar_minutes)`` instead. Using 365 for 4-hour
+    crypto bars understates vol by sqrt(6) and oversizes the book.
+
     BUG #1 consequence: if ``sigma_h`` were NaN, every position would be 0. The
     guard below turns a non-finite forecast into the *unscaled* weight instead of
     a zero position, so a single bad ticker cannot silently flatten the book.

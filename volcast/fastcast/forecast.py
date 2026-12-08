@@ -12,14 +12,14 @@ by the caller. Nothing here imports ``chronos`` or ``torch``.
 
 Frame contract, one row-group per symbol:
 
-* targets (joint, multivariate): open/high/low/close/volume log-returns,
-  realised vol, and funding when every symbol in the call has it
+* targets (joint, multivariate): open/high/low/close/volume log-returns
+  and realised vol. Funding is included only when
+  ``forecast.funding_as_target`` is true and every symbol has its own
+  per-bar rate. The default is false: a rate copied onto every bar is not
+  a covariate, and the cost filter is where funding belongs.
 * known-future covariates, present in both frames: hour and day-of-week
   sin/cos on the UTC clock
-* funding is not a future covariate. The next funding print is not known,
-  and this repository has no funding feed. A missing funding column is
-  reported on ``ChronosFrames.funding_observed`` and the target is omitted
-  rather than filled with zeros.
+* funding is never a future covariate. The next print is not known.
 
 The consumed signal is the sum of median close log-returns over the horizon,
 which is the expected log-return. ``close_hat = close * exp(mu)``.
@@ -110,8 +110,9 @@ def build_chronos_frames(panels: list[SymbolBars], cfg: FastcastConfig) -> Chron
     if len(set(symbols)) != len(symbols):
         raise ValueError("duplicate symbol in forecast panels")
 
-    funding_observed = all(p.funding is not None for p in panels)
-    if any(p.funding is not None for p in panels) and not funding_observed:
+    want_funding = bool(cfg.forecast.funding_as_target)
+    funding_observed = want_funding and all(p.funding is not None for p in panels)
+    if want_funding and any(p.funding is not None for p in panels) and not funding_observed:
         missing = [p.symbol for p in panels if p.funding is None]
         raise ValueError(f"funding missing for {missing[0]}; refusing to mix funded and unfunded names")
 

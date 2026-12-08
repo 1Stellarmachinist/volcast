@@ -19,7 +19,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from ..sizing import apply_turnover_penalty
 from .config import FastcastConfig
+from .correlation import apply_correlation_cap, apply_gross_cap, restore_dollar_neutrality
 from .cost import adverse_entry_ok, apply_funding_penalty, apply_inventory_skew
 from .ranking import rank_within_venues
 from .risk import GateStatus, RiskSnapshot
@@ -69,15 +71,27 @@ def filter_score(state: MarketState, cfg: FastcastConfig) -> pd.Series:
     score = apply_trend_gate(score, state.close, state.ema)
     ok = adverse_entry_ok(score, state.signal_price, state.mark, cfg.cost.adverse_entry_bps)
     score = score.where(ok, 0.0)
+    edge = float(cfg.cost.min_edge_rate)
+    if edge > 0:
+        score = score.where(score.abs() >= edge, 0.0)
     return score.reindex(index).fillna(0.0)
 
 
-def plan_targets(state: MarketState, cfg: FastcastConfig, gate: RiskSnapshot) -> RebalancePlan:
+def plan_targets(
+    state: MarketState,
+    cfg: FastcastConfig,
+    gate: RiskSnapshot,
+    correlation: pd.DataFrame | None = None,
+    volume_usd: pd.Series | None = None,
+) -> RebalancePlan:
     index = state.mu.index
     for symbol in index:
         cfg.venue_of(str(symbol))
     venue = pd.Series({s: cfg.venue_of(str(s)) for s in index})
     score = filter_score(state, cfg)
+    if volume_usd is not None and cfg.sizing.min_volume_usd > 0:
+        vol = pd.to_numeric(volume_usd.reindex(index), errors="coerce")
+        score = score.where(vol >= float(cfg.sizing.min_volume_usd), 0.0)
     blocked = tuple(str(s) for s in index if abs(float(state.mu.get(s, 0.0))) > 0 and abs(float(score.get(s, 0.0))) <= 1e-15)
 
     if gate.status in _HALT:
@@ -99,6 +113,13 @@ def plan_targets(state: MarketState, cfg: FastcastConfig, gate: RiskSnapshot) ->
 
     ranked = rank_within_venues(tradable, venue)
     weights = size_within_venues(ranked, state.sigma_h, venue, cfg)
+    if correlation is not None and cfg.sizing.max_correlation < 1:
+        weights = apply_correlation_cap(weights, correlation, cfg.sizing.max_correlation)
+        weights = restore_dollar_neutrality(weights)
+    weights = apply_gross_cap(weights, cfg.sizing.max_gross)
+    if cfg.sizing.max_turnover > 0:
+        held = state.current_weight.reindex(index).fillna(0.0)
+        weights = apply_turnover_penalty(held, weights, cfg.sizing.max_turnover)
     return RebalancePlan(
         weights=weights,
         score=score,

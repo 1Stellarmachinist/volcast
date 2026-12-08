@@ -36,17 +36,23 @@ def test_checked_in_file_matches_the_builtin_defaults(clean_env: None):
     builtin = FastcastConfig()
     assert loaded == builtin
     assert loaded.rebalance.interval_minutes == 15
-    assert loaded.forecast.model_id == "amazon/chronos-3-base"
-    assert loaded.forecast.horizon_bars == 4
-    assert loaded.sizing.periods_per_year == 365 * 24 * 4
+    assert loaded.rebalance.signal_interval_bars == 24
+    assert loaded.forecast.model_id == "amazon/chronos-3-mini"
+    assert loaded.forecast.bar_minutes == 60
+    assert loaded.forecast.horizon_bars == 24
+    assert loaded.forecast.funding_as_target is False
+    assert loaded.sizing.periods_per_year == 365 * 24
     assert loaded.risk.daily_loss_halt == pytest.approx(0.15)
     assert loaded.risk.drawdown_halt == pytest.approx(0.25)
     assert loaded.risk.max_entries_per_day == 8
+    assert loaded.risk.max_consecutive_losses == 5
     assert len(loaded.dsl.tiers) == 5
     assert loaded.dsl.tiers[0].lock_fraction == pytest.approx(0.30)
+    assert loaded.dsl.tiers[-1].min_roe == pytest.approx(1.0)
     assert loaded.dsl.tiers[-1].lock_fraction == pytest.approx(0.85)
-    assert "BTC" in loaded.venues.crypto
-    assert loaded.venues.xyz[0].startswith("xyz:")
+    assert "KXBTCPERP" in loaded.venues.crypto
+    assert loaded.venues.xyz == ()
+    assert len(loaded.venues.crypto) == 19
 
 
 def test_research_loader_rejects_the_fastcast_file():

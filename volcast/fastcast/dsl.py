@@ -74,10 +74,35 @@ class RatchetTier:
 
 
 def default_tiers() -> tuple[RatchetTier, ...]:
-    """Five tiers. Locks are linear from 30% to 85%, ROE steps of 4pp from the arm."""
+    """Five tiers. Locks are linear from 30% to 85%, ROE steps of 4pp from the arm.
+
+    This is the original Fastcast ladder. The crypto profile uses
+    ``crypto_tiers`` instead. ``DslConfig()`` with no arguments still builds
+    this ladder, so a caller that does not load ``configs/fastcast.toml``
+    keeps the previous stops.
+    """
     locks = (0.30, 0.4375, 0.575, 0.7125, 0.85)
     roes = (0.08, 0.12, 0.16, 0.20, 0.24)
     return tuple(RatchetTier(min_roe=roe, lock_fraction=lock) for roe, lock in zip(roes, locks, strict=True))
+
+
+def crypto_tiers() -> tuple[RatchetTier, ...]:
+    """Wider locks for a 1x crypto book.
+
+    The 4 percentage-point ladder ratchets on an ordinary crypto day and the
+    exit pays the taker fee. These triggers follow the local preset
+    (8 / 15 / 30 / 50 / 100) with strictly increasing locks. That preset
+    repeated a 30% lock on the second tier, which does not tighten the stop,
+    so the second lock here is 45%.
+    """
+    rows = (
+        (0.08, 0.30),
+        (0.15, 0.45),
+        (0.30, 0.60),
+        (0.50, 0.75),
+        (1.00, 0.85),
+    )
+    return tuple(RatchetTier(min_roe=roe, lock_fraction=lock) for roe, lock in rows)
 
 
 @dataclass(frozen=True)

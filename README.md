@@ -59,20 +59,21 @@ undefined and pretending otherwise is how backtests lie.
 ```
 volcast/            library: data, indicators, panel, forecast, signals, sizing,
                     backtest, evaluate, finetune, plot
-volcast/fastcast/   15-minute Chronos-3 book: config, risk gate, DSL ratchet.
-                    Rank and vol-target reuse signals.py and sizing.py.
-                    configs/fastcast.toml is the strict config (not `strat -c`).
+volcast/fastcast/   Crypto Kalshi-perp book: ensemble, health gate, risk gate,
+                    DSL ratchet. configs/fastcast.toml is the strict config
+                    (not `strat -c`). See docs/FASTCAST_CRYPTO.md.
 volcast/kalshi_client.py
-                    Kalshi trading client. Dry-run by default. See
-                    docs/KALSHI_CLIENT.md. The kalshi_* research modules are
-                    read-only and are not this client.
+                    Kalshi event-contract client. Dry-run by default.
+volcast/kalshi_perp.py
+                    Kalshi perpetual-futures client. Dry-run unless
+                    dry_run=False and allow_live=True. See docs/KALSHI_CLIENT.md.
 volcast/api/        FastAPI backend (optional "api" extra)
 volcast/commands/   CLI subcommands: forecast, screen, strat, cs, ft
 tools/              verify, launch, make_shortcut, bench
 tests/              pytest suite
 web/                Vite + React + PWA client (passkey auth, forecast table)
 configs/lowspec.toml  tuned for 2 cores / 8 GB / no GPU
-configs/fastcast.toml Fastcast defaults (15-minute rebalance, DSL, risk gates)
+configs/fastcast.toml Crypto Fastcast profile (hourly signal, 15-minute stops)
 ```
 
 ## Ranking small caps (`volcast pick`)
@@ -140,21 +141,20 @@ broader universe needs a data source beyond yfinance's free tier.
 `configs/fastcast.toml` is a separate schema from `lowspec.toml`. Load it with
 `volcast.fastcast.load_fastcast_config`. `volcast strat -c` will refuse the file.
 
-The book rebalances every 15 minutes. Expected return comes from a Chronos-3
-close forecast (the pipeline is injected; this machine still runs the Chronos-2
-research engine, which is a different model). Names are ranked inside crypto
-and inside xyz separately, then sized with the existing vol-target helper.
-A two-phase stop (hard stop at -15% ROE, profit ratchet from +8%) and the
-entry gate (daily loss 15%, drawdown 25%, loss cooldown, 8 entries/day) are
-implemented and unit-tested. The forecast call is not.
+The loaded profile is crypto-only, on Kalshi perpetual tickers. The signal
+refreshes every 24 hourly bars. Stops, the daily-loss gate, and the
+adverse-entry check run every 15 minutes. Chronos-3-mini is optional and
+injected; importing the package does not import torch. A leg stays flat
+until its health gate has 14 scored holds. The design, the walk-forward
+numbers, and the import changes for a Hummingbot controller are in
+`docs/FASTCAST_CRYPTO.md`.
 
 ## Kalshi trading client
 
-`volcast.kalshi_client.KalshiClient` places, cancels, and queries orders,
-positions, fills, and balance. It is dry-run unless you pass `dry_run=False`.
-The older `kalshi_tracker` / `kalshi_live` / `kalshi_markout` modules are
-read-only research code and do not share this client. Contract:
-`docs/KALSHI_CLIENT.md`.
+`volcast.kalshi_client.KalshiClient` places event-contract orders. It is
+dry-run unless you pass `dry_run=False`. Perpetual futures use
+`volcast.kalshi_perp.KalshiPerpClient`, which stays paper unless you pass
+both `dry_run=False` and `allow_live=True`. Contract: `docs/KALSHI_CLIENT.md`.
 
 ## Auth model
 
